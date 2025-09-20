@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>7-Day Weather App</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: linear-gradient(to right, #2193b0, #6dd5ed);
+      color: white;
+      text-align: center;
+      padding: 40px;
+    }
+
+    .app {
+      background: rgba(0,0,0,0.4);
+      padding: 20px;
+      border-radius: 10px;
+      max-width: 700px;
+      margin: auto;
+    }
+
+    input {
+      padding: 10px;
+      border-radius: 5px;
+      margin-right: 5px;
+      border: none;
+    }
+
+    button {
+      padding: 10px 15px;
+      border: none;
+      border-radius: 5px;
+      background: #ff9800;
+      color: white;
+      cursor: pointer;
+    }
+
+    button:hover { background: #e68900; }
+
+    .current {
+      margin-top: 20px;
+    }
+
+    .icon { font-size: 40px; margin: 10px 0; }
+
+    .forecast {
+      margin-top: 30px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+      gap: 10px;
+    }
+
+    .day {
+      background: rgba(255,255,255,0.2);
+      padding: 10px;
+      border-radius: 8px;
+    }
+    .day .icon {
+      font-size: 30px;
+      margin: 5px 0;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <h1>7-Day Weather App</h1>
+    <div class="search-box">
+      <input type="text" id="city-input" placeholder="Enter city name">
+      <button id="search-btn">Search</button>
+    </div>
+
+    <!-- Current Weather -->
+    <div id="current-weather" class="current"></div>
+
+    <!-- Forecast -->
+    <h2 id="forecast-title"></h2>
+    <div id="forecast" class="forecast"></div>
+  </div>
+
+  <script>
+    const searchBtn = document.getElementById("search-btn");
+    const cityInput = document.getElementById("city-input");
+    const currentWeather = document.getElementById("current-weather");
+    const forecast = document.getElementById("forecast");
+    const forecastTitle = document.getElementById("forecast-title");
+
+    // Weather codes mapping (Open-Meteo)
+    const weatherCodes = {
+      0: ["Clear sky", "☀️"],
+      1: ["Mainly clear", "🌤️"],
+      2: ["Partly cloudy", "⛅"],
+      3: ["Overcast", "☁️"],
+      45: ["Fog", "🌫️"],
+      48: ["Rime fog", "🌫️"],
+      51: ["Light drizzle", "🌦️"],
+      61: ["Rain", "🌧️"],
+      71: ["Snow", "🌨️"],
+      80: ["Rain showers", "🌦️"],
+      95: ["Thunderstorm", "⛈️"]
+    };
+
+    // Fetch coordinates for a city
+    async function getCoordsByCity(city) {
+      const res = await fetch(`https://nominatim.openstreetmap.org/search?city=${city}&format=json&limit=1`);
+      const data = await res.json();
+      if (!data[0]) throw new Error("City not found");
+      return { lat: data[0].lat, lon: data[0].lon, name: data[0].display_name };
+    }
+
+    // Fetch weather from Open-Meteo
+    async function getWeather(lat, lon, cityName="Your Location") {
+      const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current_weather=true&daily=temperature_2m_max,temperature_2m_min,weathercode&timezone=auto`;
+      const res = await fetch(url);
+      const data = await res.json();
+
+      displayCurrentWeather(data.current_weather, cityName);
+      displayForecast(data.daily);
+    }
+
+    function displayCurrentWeather(current, cityName) {
+      const code = current.weathercode;
+      const desc = weatherCodes[code]?.[0] || "Unknown";
+      const icon = weatherCodes[code]?.[1] || "❓";
+
+      currentWeather.innerHTML = `
+        <h2>${cityName}</h2>
+        <div class="icon">${icon}</div>
+        <p><strong>${current.temperature} °C</strong> – ${desc}</p>
+        <p>💨 Wind: ${current.windspeed} km/h</p>
+      `;
+    }
+
+    function displayForecast(daily) {
+      forecastTitle.textContent = "7-Day Forecast";
+      forecast.innerHTML = "";
+      daily.time.forEach((day, i) => {
+        const code = daily.weathercode[i];
+        const desc = weatherCodes[code]?.[0] || "Unknown";
+        const icon = weatherCodes[code]?.[1] || "❓";
+        const max = daily.temperature_2m_max[i];
+        const min = daily.temperature_2m_min[i];
+
+        const date = new Date(day).toLocaleDateString("en-US", { weekday:"short", month:"short", day:"numeric" });
+
+        forecast.innerHTML += `
+          <div class="day">
+            <h4>${date}</h4>
+            <div class="icon">${icon}</div>
+            <p>${desc}</p>
+            <p>🌡️ ${min}°C – ${max}°C</p>
+          </div>
+        `;
+      });
+    }
+
+    // Search button
+    searchBtn.addEventListener("click", async () => {
+      const city = cityInput.value.trim();
+      if (!city) return;
+      try {
+        const coords = await getCoordsByCity(city);
+        getWeather(coords.lat, coords.lon, coords.name);
+      } catch (err) {
+        alert(err.message);
+      }
+    });
+
+    // Auto-detect location
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          getWeather(pos.coords.latitude, pos.coords.longitude);
+        },
+        () => console.log("Location access denied.")
+      );
+    }
+  </script>
+</body>
+</html>
